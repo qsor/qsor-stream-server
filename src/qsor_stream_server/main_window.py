@@ -163,7 +163,10 @@ class MainWindow(QMainWindow):
 
     def _on_scan_completed(self, devices, error) -> None:
         if error is not None:
-            self.status_label.setText(f"ADB status: error — {error}")
+            if not self.adb.available:
+                self.status_label.setText("ADB status: unavailable — install Android platform tools")
+            else:
+                self.status_label.setText(f"ADB status: error — {error}")
             logger.warning("ADB device scan failed: %s", error)
             return
 
