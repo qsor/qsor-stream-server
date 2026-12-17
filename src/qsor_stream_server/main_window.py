@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
@@ -22,6 +22,23 @@ from PySide6.QtWidgets import (
 from .adb import AdbClient, AdbError, AndroidDevice
 
 logger = logging.getLogger(__name__)
+EMPTY_SCAN_GRACE_COUNT = 2
+
+
+class AdbScanWorker(QThread):
+    """Run ADB discovery outside the GUI thread."""
+
+    completed = Signal(object, object)
+
+    def __init__(self, adb: AdbClient, parent=None) -> None:
+        super().__init__(parent)
+        self.adb = adb
+
+    def run(self) -> None:
+        try:
+            self.completed.emit(self.adb.list_devices(), None)
+        except AdbError as exc:
+            self.completed.emit(None, str(exc))
 
 
 class MainWindow(QMainWindow):
@@ -30,6 +47,8 @@ class MainWindow(QMainWindow):
         self.adb = adb or AdbClient()
         self.devices: list[AndroidDevice] = []
         self._screenshot_pixmap = QPixmap()
+        self._scan_worker: AdbScanWorker | None = None
+        self._empty_scan_count = 0
 
         self.setWindowTitle("Qsor Stream Server")
         self.resize(1040, 680)
@@ -130,32 +149,78 @@ class MainWindow(QMainWindow):
         self.refresh_devices()
 
     def refresh_devices(self) -> None:
-        previous = self.device_combo.currentData()
+        """Start a non-blocking ADB scan if one is not already running."""
+        if self._scan_worker is not None and self._scan_worker.isRunning():
+            return
+
         self.refresh_button.setEnabled(False)
-        try:
-            self.devices = self.adb.list_devices()
-            self.status_label.setText("ADB status: connected" if self.adb.available else "ADB status: unavailable")
-            self.device_combo.clear()
+        self.status_label.setText("ADB status: scanning…")
+        worker = AdbScanWorker(self.adb, self)
+        worker.completed.connect(self._on_scan_completed)
+        worker.finished.connect(self._on_scan_finished)
+        self._scan_worker = worker
+        worker.start()
 
-            for device in self.devices:
-                suffix = "Connected" if device.is_ready else device.state
-                self.device_combo.addItem(f"{device.serial}  ·  {suffix}", device.serial)
+    def _on_scan_completed(self, devices, error) -> None:
+        if error is not None:
+            self.status_label.setText(f"ADB status: error — {error}")
+            logger.warning("ADB device scan failed: %s", error)
+            return
 
-            if previous:
-                index = self.device_combo.findData(previous)
-                if index >= 0:
-                    self.device_combo.setCurrentIndex(index)
+        scanned_devices: list[AndroidDevice] = devices
+        if not scanned_devices and self.devices:
+            self._empty_scan_count += 1
+            if self._empty_scan_count < EMPTY_SCAN_GRACE_COUNT:
+                self.status_label.setText(
+                    "ADB status: no response — confirming device disconnect…"
+                )
+                logger.warning(
+                    "ADB returned no devices; retaining previous list "
+                    "(confirmation %d/%d)",
+                    self._empty_scan_count,
+                    EMPTY_SCAN_GRACE_COUNT,
+                )
+                return
+        else:
+            self._empty_scan_count = 0
 
-            self._update_selection()
-            logger.info("ADB device scan completed: %d device(s)", len(self.devices))
-        except AdbError as exc:
-            self.status_label.setText(f"ADB status: error — {exc}")
-            self.devices = []
-            self.device_combo.clear()
-            self._update_selection()
-            logger.warning("ADB device scan failed: %s", exc)
-        finally:
-            self.refresh_button.setEnabled(True)
+        previous = self.device_combo.currentData()
+        self.devices = scanned_devices
+        self.device_combo.clear()
+
+        for device in self.devices:
+            self.device_combo.addItem(
+                f"{device.serial}  ·  {device.display_status}", device.serial
+            )
+
+        if previous:
+            index = self.device_combo.findData(previous)
+            if index >= 0:
+                self.device_combo.setCurrentIndex(index)
+
+        self._update_selection()
+        self._update_adb_status()
+        logger.info("ADB device scan completed: %d device(s)", len(self.devices))
+
+    def _on_scan_finished(self) -> None:
+        self.refresh_button.setEnabled(True)
+        self._scan_worker = None
+
+    def _update_adb_status(self) -> None:
+        if not self.adb.available:
+            self.status_label.setText("ADB status: unavailable")
+        elif any(device.is_ready for device in self.devices):
+            self.status_label.setText("ADB status: device connected")
+        elif any(device.state == "unauthorized" for device in self.devices):
+            self.status_label.setText(
+                "ADB status: authorization required — check your phone"
+            )
+        elif any(device.state == "offline" for device in self.devices):
+            self.status_label.setText("ADB status: device offline")
+        elif self.devices:
+            self.status_label.setText("ADB status: device detected")
+        else:
+            self.status_label.setText("ADB status: waiting for device")
 
     def _update_selection(self) -> None:
         serial = self.device_combo.currentData()
@@ -163,9 +228,7 @@ class MainWindow(QMainWindow):
         ready = bool(device and device.is_ready)
         self.capture_button.setEnabled(ready)
         if device:
-            self.device_state.setText(
-                "Device ready" if ready else f"Device state: {device.state}"
-            )
+            self.device_state.setText(device.display_status)
         else:
             self.device_state.setText("No Android device detected")
 
