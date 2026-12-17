@@ -13,7 +13,7 @@ class AdbError(RuntimeError):
 
 @dataclass(frozen=True)
 class AndroidDevice:
-    """An Android device reported by \`adb devices -l\`."""
+    """An Android device reported by `adb devices -l`."""
 
     serial: str
     state: str
@@ -36,7 +36,7 @@ class AndroidDevice:
 
 
 def parse_devices(output: str) -> list[AndroidDevice]:
-    """Parse the output of \`adb devices -l\`."""
+    """Parse the output of `adb devices -l`."""
     devices: list[AndroidDevice] = []
     for raw_line in output.splitlines():
         line = raw_line.strip()
