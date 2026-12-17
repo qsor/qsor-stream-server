@@ -23,6 +23,17 @@ class AndroidDevice:
     def is_ready(self) -> bool:
         return self.state == "device"
 
+    @property
+    def display_status(self) -> str:
+        """Return a user-facing connection status for the ADB state."""
+        statuses = {
+            "device": "Connected",
+            "unauthorized": "Unauthorized — allow USB debugging on phone",
+            "offline": "Offline",
+            "no permissions": "USB permission denied",
+        }
+        return statuses.get(self.state, self.state.replace("_", " ").capitalize())
+
 
 def parse_devices(output: str) -> list[AndroidDevice]:
     """Parse the output of `adb devices -l`."""
@@ -89,6 +100,6 @@ class AdbClient:
         if not serial:
             raise AdbError("Select an Android device first.")
         data = self._run("-s", serial, "exec-out", "screencap", "-p", timeout=20)
-        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
             raise AdbError("The device did not return a valid PNG screenshot.")
         return data
