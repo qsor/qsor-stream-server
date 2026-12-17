@@ -11,7 +11,9 @@ This repository contains the PC application. The Android companion is maintained
 - Cross-platform Python application structure (Linux first, Windows planned).
 - PySide6 desktop interface.
 - Android device discovery through ADB.
-- Device connection-state display.
+- Device connection-state display (`Connected`, `Unauthorized`, `Offline`, and USB permission errors).
+- Background ADB discovery so periodic scans do not block the interface.
+- Short disconnect confirmation window to ignore a single empty ADB scan.
 - One-shot screenshot capture through ADB as an initial transport/preview test.
 - Basic application logging.
 
