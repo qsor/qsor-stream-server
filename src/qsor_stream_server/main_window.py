@@ -270,3 +270,10 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt API name
         self._update_preview()
         super().resizeEvent(event)
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt API name
+        self.refresh_timer.stop()
+        if self._scan_worker is not None and self._scan_worker.isRunning():
+            # ADB discovery has a 10-second subprocess timeout.
+            self._scan_worker.wait(11000)
+        super().closeEvent(event)
