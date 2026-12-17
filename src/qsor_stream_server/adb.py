@@ -13,7 +13,7 @@ class AdbError(RuntimeError):
 
 @dataclass(frozen=True)
 class AndroidDevice:
-    """An Android device reported by `adb devices -l`."""
+    """An Android device reported by \`adb devices -l\`."""
 
     serial: str
     state: str
@@ -36,7 +36,7 @@ class AndroidDevice:
 
 
 def parse_devices(output: str) -> list[AndroidDevice]:
-    """Parse the output of `adb devices -l`."""
+    """Parse the output of \`adb devices -l\`."""
     devices: list[AndroidDevice] = []
     for raw_line in output.splitlines():
         line = raw_line.strip()
@@ -100,6 +100,6 @@ class AdbClient:
         if not serial:
             raise AdbError("Select an Android device first.")
         data = self._run("-s", serial, "exec-out", "screencap", "-p", timeout=20)
-        if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
             raise AdbError("The device did not return a valid PNG screenshot.")
         return data
