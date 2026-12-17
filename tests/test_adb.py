@@ -25,3 +25,29 @@ def test_parse_devices_empty_output():
 def test_device_ready_state():
     assert AndroidDevice("serial", "device").is_ready
     assert not AndroidDevice("serial", "unauthorized").is_ready
+
+
+
+def test_parse_devices_with_no_permissions_state():
+    devices = parse_devices(
+        "List of devices attached\nphone-serial no permissions (user denied access)\n"
+    )
+
+    assert devices == [
+        AndroidDevice(
+            "phone-serial",
+            "no permissions",
+            "(user denied access)",
+        )
+    ]
+
+
+def test_device_display_statuses():
+    assert AndroidDevice("serial", "device").display_status == "Connected"
+    assert "allow USB debugging" in AndroidDevice(
+        "serial", "unauthorized"
+    ).display_status
+    assert AndroidDevice("serial", "offline").display_status == "Offline"
+    assert AndroidDevice(
+        "serial", "no permissions"
+    ).display_status == "USB permission denied"
