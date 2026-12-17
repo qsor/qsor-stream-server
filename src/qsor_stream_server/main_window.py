@@ -29,6 +29,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.adb = adb or AdbClient()
         self.devices: list[AndroidDevice] = []
+        self._screenshot_pixmap = QPixmap()
 
         self.setWindowTitle("Qsor Stream Server")
         self.resize(1040, 680)
@@ -64,6 +65,7 @@ class MainWindow(QMainWindow):
         self.device_combo = QComboBox()
         self.device_combo.setMinimumHeight(42)
         self.device_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.device_combo.currentIndexChanged.connect(self._update_selection)
         self.refresh_button = QPushButton("Refresh devices")
         self.refresh_button.setMinimumHeight(42)
         self.refresh_button.clicked.connect(self.refresh_devices)
@@ -178,13 +180,8 @@ class MainWindow(QMainWindow):
             pixmap = QPixmap()
             if not pixmap.loadFromData(png_data, "PNG"):
                 raise AdbError("Could not decode the screenshot image.")
-            self.preview.setPixmap(
-                pixmap.scaled(
-                    self.preview.size(),
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-            )
+            self._screenshot_pixmap = pixmap
+            self._update_preview()
             self.device_state.setText(f"Screenshot received · {pixmap.width()}×{pixmap.height()}")
             logger.info("Screenshot captured from %s", serial)
         except AdbError as exc:
@@ -194,14 +191,16 @@ class MainWindow(QMainWindow):
         finally:
             self._update_selection()
 
-    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt API name
-        pixmap = self.preview.pixmap()
-        if pixmap and not pixmap.isNull():
+    def _update_preview(self) -> None:
+        if not self._screenshot_pixmap.isNull():
             self.preview.setPixmap(
-                pixmap.scaled(
+                self._screenshot_pixmap.scaled(
                     self.preview.size(),
                     Qt.AspectRatioMode.KeepAspectRatio,
                     Qt.TransformationMode.SmoothTransformation,
                 )
             )
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt API name
+        self._update_preview()
         super().resizeEvent(event)
