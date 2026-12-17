@@ -47,11 +47,17 @@ def parse_devices(output: str) -> list[AndroidDevice]:
         if len(parts) < 2:
             continue
 
+        state = parts[1]
+        detail_parts = parts[2:]
+        if state == "no" and detail_parts and detail_parts[0] == "permissions":
+            state = "no permissions"
+            detail_parts = detail_parts[1:]
+
         devices.append(
             AndroidDevice(
                 serial=parts[0],
-                state=parts[1],
-                details=" ".join(parts[2:]),
+                state=state,
+                details=" ".join(detail_parts),
             )
         )
     return devices
