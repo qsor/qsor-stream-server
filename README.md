@@ -1,32 +1,67 @@
 # Qsor Stream Server
 
-Desktop application for receiving an Android screen stream and making it available to OBS.
+Desktop application for receiving an Android screen stream over USB and displaying it in real time.
 
-**Current version: 0.0.1 (early development)**
+**Current version: 0.0.2 (early development)**
 
-This repository contains the PC application. The Android companion is maintained separately in [qsor-stream-android](https://github.com/qsor/qsor-stream-android).
+The PC application is built with Python and PySide6. The Android companion is maintained separately in [qsor-stream-android](https://github.com/qsor/qsor-stream-android).
 
-## 0.0.1 scope
+## Features
 
-- Cross-platform Python application structure (Linux first, Windows planned).
-- PySide6 desktop interface.
 - Android device discovery through ADB.
-- Device connection-state display (`Connected`, `Unauthorized`, `Offline`, and USB permission errors).
-- Background ADB discovery so periodic scans do not block the interface.
-- Short disconnect confirmation window to ignore a single empty ADB scan.
-- One-shot screenshot capture through ADB as an initial transport/preview test.
-- Basic application logging.
+- Device connection-state monitoring.
+- Automatic ADB USB port forwarding (`adb reverse`).
+- Android screen capture using MediaProjection.
+- Hardware H.264 video encoding on Android.
+- QSP v1 streaming protocol.
+- TCP video transport over USB.
+- H.264 video decoding using PyAV.
+- Real-time desktop video preview.
+- Automatic handling of client disconnection.
+- Background ADB discovery and forwarding setup.
+- Linux desktop support.
 
-This version does **not** provide continuous video, audio capture, a virtual camera, or an OBS source yet. Those will be introduced incrementally in later versions.
+## Architecture
+
+```text
+Android Device
+     |
+     | MediaProjection
+     v
+Screen Capture
+     |
+     | MediaCodec
+     v
+H.264 Encoder
+     |
+     | QSP v1 / TCP
+     | ADB Reverse
+     v
+PC / Linux
+     |
+     | TCP Receiver
+     v
+QSP Packet Parser
+     |
+     | H.264
+     v
+PyAV Decoder
+     |
+     v
+PySide6 Video Preview
+```
 
 ## Requirements
 
 - Python 3.10 or newer
 - ADB (Android Debug Bridge)
-- USB debugging enabled on the Android device
-- A USB cable that supports data
+- Android device with USB debugging enabled
+- USB cable supporting data transfer
+- Android companion application
 
-### Kali Linux setup
+## Installation
+
+### Kali Linux
 
 Install system packages:
 
@@ -35,62 +70,137 @@ sudo apt update
 sudo apt install -y python3 python3-venv python3-pip adb
 ```
 
-Clone and enter the repository:
+Clone the repository:
 
 ```bash
 git clone https://github.com/qsor/qsor-stream-server.git
 cd qsor-stream-server
-git switch feature/v0.0.1-linux
 ```
 
-Create a virtual environment and install the application:
+For the 0.0.2 development branch:
+
+```bash
+git switch feature/v0.0.2-linux
+```
+
+Create a virtual environment:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
+```
+
+Install the application:
+
+```bash
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-If your system blocks access to the phone over USB, check the device's USB mode and Linux USB permissions. Do not run the desktop application as root as a routine workaround.
+## Android connection
+
+1. Enable Developer options and USB debugging on Android.
+2. Connect the phone to the PC using a USB data cable.
+3. Accept the USB debugging authorization prompt.
+4. Verify that ADB detects the device:
+
+```bash
+adb devices
+```
+
+5. Wait for the device to appear in the desktop application's device list.
+
+**USB port forwarding is configured automatically.**
+
+When the application detects an authorized Android device, it executes the equivalent of:
+
+```bash
+adb reverse tcp:8765 tcp:8765
+```
+
+No manual forwarding command is required.
+
+The application performs this setup in the background and reports the result in its logs.
 
 ## Run
+
+Start the desktop application:
 
 ```bash
 python -m qsor_stream_server
 ```
 
-Or, after installation:
+Or use the installed command:
 
 ```bash
 qsor-stream-server
 ```
 
-## Connect an Android device
+In the desktop application:
 
-1. Enable Developer options and USB debugging on the phone.
-2. Connect it to the computer with a data-capable USB cable.
-3. Accept the debugging authorization prompt on the phone.
-4. Open Qsor Stream Server and press **Refresh devices**.
-5. Select the device and press **Capture screenshot**.
+1. Wait for the Android device to appear.
+2. Press **Start stream**.
+3. Open the Android companion application.
+4. Start screen capture and grant MediaProjection permission.
+5. The live video preview should appear on the PC.
 
-The preview is a single screenshot used to verify ADB communication. It is not a live stream.
+The PC receiver listens on TCP port `8765`.
+
+**Important:** Only one instance of the PC application should use port `8765` at a time.
+
+## QSP v1 protocol
+
+QSP is the transport protocol used to send encoded video from Android to the PC.
+
+The packet header is 20 bytes and uses Big Endian byte order.
+
+| Field | Size |
+|---|---:|
+| Magic | 4 bytes |
+| Version | 1 byte |
+| Packet type | 1 byte |
+| Flags | 2 bytes |
+| Payload length | 4 bytes |
+| Presentation timestamp | 8 bytes |
+
+Packet types:
+
+- `0x01` — CODEC_CONFIG
+- `0x02` — VIDEO_FRAME
+- `0x03` — STREAM_END
+
+Protocol documentation: [docs/QSP_V1.md](docs/QSP_V1.md).
 
 ## Development
 
-Run tests:
+Activate the virtual environment:
 
 ```bash
-pytest
+source .venv/bin/activate
 ```
+
+Run the test suite:
+
+```bash
+python -m pytest -v
+```
+
+## Current limitations
+
+- No audio streaming yet.
+- No virtual camera output.
+- No direct OBS integration.
+- USB transport currently uses ADB reverse.
+- Wi-Fi streaming is not implemented.
+- Windows desktop support is not yet validated.
 
 ## Roadmap
 
-- **0.0.1:** desktop foundation, ADB discovery, device status, screenshot preview.
-- **0.0.2:** Android screen capture and continuous video preview.
-- **0.0.3:** initial OBS video/audio output.
-- **0.0.4:** encoding, latency, reconnect, and Wi-Fi improvements.
-- **0.0.5:** settings, diagnostics, stabilization, and Linux alpha release.
+- **0.0.1:** desktop foundation and ADB device discovery.
+- **0.0.2:** Android screen capture, H.264 encoding, USB streaming, automatic ADB forwarding and live PC preview.
+- **0.0.3:** OBS video output and initial audio support.
+- **0.0.4:** performance, latency and connection improvements.
+- **0.0.5:** settings, diagnostics and stabilization.
 
 ## License
 
